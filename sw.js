@@ -1,4 +1,4 @@
-const CACHE_NAME = "painting-tracker-pwa-v4";
+const CACHE_NAME = "painting-tracker-pwa-v3";
 const ASSETS_TO_CACHE = [
     "./",
     "./index.html",
@@ -7,8 +7,8 @@ const ASSETS_TO_CACHE = [
     "./data.json",
     "./exceljs.min.js",
     "./manifest.json",
-    "./app-icon-192.png",
-    "./app-icon-512.png"
+    "./icon-192.png",
+    "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
