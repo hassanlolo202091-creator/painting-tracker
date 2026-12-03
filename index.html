@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>متابعة دهانات اللحامات</title>
     <link rel="manifest" href="manifest.json" />
+    <link rel="icon" type="image/png" href="app-icon-192.png" />
+    <link rel="apple-touch-icon" href="app-icon-192.png" />
     <meta name="theme-color" content="#0f172a" />
     <link rel="stylesheet" href="style.css" />
     <script src="exceljs.min.js"></script>
@@ -44,10 +46,17 @@
         </div>
 
         <div class="field">
-            <label for="jointNo">Joint No:</label>
-            <select id="jointNo" disabled>
-                <option value="">-- اختر Joint --</option>
-            </select>
+            <div class="joints-header">
+                <label>Joint No (اختر جونتة، مجموعة، أو الكل):</label>
+                <div id="jointBulkActions" class="joint-bulk-actions hidden">
+                    <span id="selectedJointsCount" class="selected-count">0 محدد</span>
+                    <button type="button" id="selectAllJointsBtn" class="mini-btn">تحديد الكل</button>
+                    <button type="button" id="clearAllJointsBtn" class="mini-btn secondary">إلغاء الكل</button>
+                </div>
+            </div>
+            <div id="jointListContainer" class="joint-list-container disabled">
+                <div class="joint-placeholder">-- اختر SK أولاً لعرض الجونتات --</div>
+            </div>
         </div>
 
         <div id="stagesBox" class="stages-box hidden">
@@ -75,6 +84,7 @@
                     <small id="time-4th">لم يتم</small>
                 </button>
             </div>
+            <small id="bulkActionFeedback" class="hint"></small>
         </div>
 
         <hr class="divider" />
@@ -130,13 +140,13 @@
 
     <script src="app.js"></script>
     <script>
-            if ("serviceWorker" in navigator) {
-              window.addEventListener("load", () => {
+        if ("serviceWorker" in navigator) {
+            window.addEventListener("load", () => {
                 navigator.serviceWorker.register("./sw.js").catch((err) => {
-                  console.warn("ServiceWorker registration failed:", err);
+                    console.warn("ServiceWorker registration failed:", err);
                 });
-              });
-            }
+            });
+        }
     </script>
 </body>
 </html>
