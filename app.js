@@ -4,6 +4,8 @@ const DB_NAME = "PaintingTrackerDB";
 const STORE_NAME = "recordsStore";
 
 let records = [];
+let currentSkJoints = [];
+let selectedJointIds = new Set();
 
 const excelFileEl = document.getElementById("excelFile");
 const dbStatusEl = document.getElementById("dbStatus");
@@ -11,11 +13,18 @@ const weldTypeEl = document.getElementById("weldType");
 const loopSearchEl = document.getElementById("loopSearch");
 const loopListEl = document.getElementById("loopList");
 const skNoEl = document.getElementById("skNo");
-const jointNoEl = document.getElementById("jointNo");
+
+const jointBulkActionsEl = document.getElementById("jointBulkActions");
+const selectedJointsCountEl = document.getElementById("selectedJointsCount");
+const selectAllJointsBtnEl = document.getElementById("selectAllJointsBtn");
+const clearAllJointsBtnEl = document.getElementById("clearAllJointsBtn");
+const jointListContainerEl = document.getElementById("jointListContainer");
+
 const stagesBoxEl = document.getElementById("stagesBox");
 const selectedJointTitleEl = document.getElementById("selectedJointTitle");
 const statusBadgeEl = document.getElementById("statusBadge");
 const stageBtns = document.querySelectorAll(".stage-btn");
+const bulkActionFeedbackEl = document.getElementById("bulkActionFeedback");
 
 const exportScopeEl = document.getElementById("exportScope");
 const dateRangeBoxEl = document.getElementById("dateRangeBox");
@@ -334,12 +343,21 @@ function populateLoops() {
     resetSKAndJoint();
 }
 
+function resetJointListUI(placeholderText = "-- اختر SK أولاً لعرض الجونتات --") {
+    currentSkJoints = [];
+    selectedJointIds.clear();
+    jointBulkActionsEl.classList.add("hidden");
+    selectedJointsCountEl.textContent = "0 محدد";
+    jointListContainerEl.classList.add("disabled");
+    jointListContainerEl.innerHTML = `<div class="joint-placeholder">${placeholderText}</div>`;
+    stagesBoxEl.classList.add("hidden");
+    bulkActionFeedbackEl.textContent = "";
+}
+
 function resetSKAndJoint() {
     skNoEl.innerHTML = `<option value="">-- اختر SK --</option>`;
     skNoEl.disabled = true;
-    jointNoEl.innerHTML = `<option value="">-- اختر Joint --</option>`;
-    jointNoEl.disabled = true;
-    stagesBoxEl.classList.add("hidden");
+    resetJointListUI();
 }
 
 function populateSKs() {
@@ -357,27 +375,75 @@ function populateSKs() {
         `<option value="">-- اختر SK --</option>` +
         sks.map((s) => `<option value="${s}">${s}</option>`).join("");
     skNoEl.disabled = sks.length === 0;
-    jointNoEl.innerHTML = `<option value="">-- اختر Joint --</option>`;
-    jointNoEl.disabled = true;
-    stagesBoxEl.classList.add("hidden");
+    resetJointListUI();
+}
+
+function getJointStageBadgeText(rec) {
+    if (rec.stages["4th"]) return "مكتمل (4th)";
+    if (rec.stages["3rd"]) return "3rd ✓";
+    if (rec.stages["2nd"]) return "2nd ✓";
+    if (rec.stages["1st"]) return "1st ✓";
+    return "جديد";
+}
+
+function renderJointCheckboxes() {
+    if (currentSkJoints.length === 0) {
+        resetJointListUI("-- لا توجد جونتات لهذا الاسكتش --");
+        return;
+    }
+
+    jointBulkActionsEl.classList.remove("hidden");
+    jointListContainerEl.classList.remove("disabled");
+    selectedJointsCountEl.textContent = `${selectedJointIds.size} من ${currentSkJoints.length} محدد`;
+
+    jointListContainerEl.innerHTML = currentSkJoints
+        .map((rec) => {
+            const checked = selectedJointIds.has(rec.id) ? "checked" : "";
+            const completedClass = isCompleted(rec) ? "is-final" : "";
+            const badgeText = getJointStageBadgeText(rec);
+            return `
+                <label class="joint-item ${completedClass}">
+                    <input type="checkbox" class="joint-checkbox" value="${rec.id}" ${checked} />
+                    <span class="joint-name">${rec.jointNo}</span>
+                    <span class="joint-mini-status">${badgeText}</span>
+                </label>
+            `;
+        })
+        .join("");
+
+    jointListContainerEl.querySelectorAll(".joint-checkbox").forEach((cb) => {
+        cb.addEventListener("change", () => {
+            if (cb.checked) {
+                selectedJointIds.add(cb.value);
+            } else {
+                selectedJointIds.delete(cb.value);
+            }
+            selectedJointsCountEl.textContent = `${selectedJointIds.size} من ${currentSkJoints.length} محدد`;
+            bulkActionFeedbackEl.textContent = "";
+            renderStages();
+        });
+    });
 }
 
 function populateJoints() {
     const queryVal = loopSearchEl.value.trim();
     const skVal = skNoEl.value;
-    const matches = getFilteredRecords().filter(
+    if (!skVal) {
+        resetJointListUI();
+        return;
+    }
+
+    currentSkJoints = getFilteredRecords().filter(
         (r) => matchesLoopQuery(r.loopNo, queryVal) && r.skNo === skVal
     );
-
-    jointNoEl.innerHTML =
-        `<option value="">-- اختر Joint --</option>` +
-        matches.map((r) => `<option value="${r.id}">${r.jointNo}</option>`).join("");
-    jointNoEl.disabled = matches.length === 0;
+    selectedJointIds.clear();
+    bulkActionFeedbackEl.textContent = "";
+    renderJointCheckboxes();
     stagesBoxEl.classList.add("hidden");
 }
 
-function getSelectedRecord() {
-    return records.find((r) => r.id === jointNoEl.value) || null;
+function getSelectedRecords() {
+    return currentSkJoints.filter((r) => selectedJointIds.has(r.id));
 }
 
 function isCompleted(rec) {
@@ -385,27 +451,58 @@ function isCompleted(rec) {
 }
 
 function renderStages() {
-    const rec = getSelectedRecord();
-    if (!rec) {
+    const selected = getSelectedRecords();
+    if (selected.length === 0) {
         stagesBoxEl.classList.add("hidden");
         return;
     }
 
     stagesBoxEl.classList.remove("hidden");
-    selectedJointTitleEl.textContent = `${rec.weldType} | ${rec.loopNo} | ${rec.skNo} | ${rec.jointNo}`;
 
-    const locked = isCompleted(rec);
-    statusBadgeEl.textContent = locked ? "مكتمل ومقفول (تم إنهاء المرحلة 4th)" : "قيد التنفيذ";
-    statusBadgeEl.classList.toggle("locked", locked);
+    if (selected.length === 1) {
+        const rec = selected[0];
+        selectedJointTitleEl.textContent = `${rec.weldType} | ${rec.loopNo} | ${rec.skNo} | ${rec.jointNo}`;
+
+        const locked = isCompleted(rec);
+        statusBadgeEl.textContent = locked ? "مكتمل ومقفول (تم إنهاء المرحلة 4th)" : "قيد التنفيذ";
+        statusBadgeEl.classList.toggle("locked", locked);
+
+        stageBtns.forEach((btn) => {
+            const st = btn.dataset.stage;
+            const val = rec.stages[st];
+            const smallEl = document.getElementById(`time-${st}`);
+
+            btn.classList.toggle("done", Boolean(val));
+            smallEl.textContent = val ? val : "لم يتم";
+            btn.disabled = locked || Boolean(val);
+        });
+        return;
+    }
+
+    const sample = selected[0];
+    const allLocked = selected.every((r) => isCompleted(r));
+    selectedJointTitleEl.textContent = `${sample.weldType} | ${sample.loopNo} | ${sample.skNo} (${selected.length} جونتات محددة)`;
+
+    statusBadgeEl.textContent = allLocked
+        ? "جميع الجونتات المحددة مكتملة ومقفولة (4th)"
+        : `تحديث جماعي لعدد ${selected.length} جونتات محددة`;
+    statusBadgeEl.classList.toggle("locked", allLocked);
 
     stageBtns.forEach((btn) => {
         const st = btn.dataset.stage;
-        const val = rec.stages[st];
         const smallEl = document.getElementById(`time-${st}`);
+        const doneCount = selected.filter((r) => Boolean(r.stages[st])).length;
+        const eligibleCount = selected.filter((r) => !isCompleted(r) && !r.stages[st]).length;
 
-        btn.classList.toggle("done", Boolean(val));
-        smallEl.textContent = val ? val : "لم يتم";
-        btn.disabled = locked || Boolean(val);
+        btn.classList.toggle("done", doneCount === selected.length);
+        if (doneCount === selected.length) {
+            smallEl.textContent = `مكتمل للكل (${doneCount}/${selected.length})`;
+        } else if (doneCount > 0) {
+            smallEl.textContent = `تم لـ ${doneCount} | متبقي ${eligibleCount}`;
+        } else {
+            smallEl.textContent = `جاهز لـ ${eligibleCount} جونتة`;
+        }
+        btn.disabled = eligibleCount === 0;
     });
 }
 
@@ -734,17 +831,39 @@ excelFileEl.addEventListener("change", (e) => {
     }, 50);
 });
 
+selectAllJointsBtnEl.addEventListener("click", () => {
+    currentSkJoints.forEach((r) => selectedJointIds.add(r.id));
+    renderJointCheckboxes();
+    renderStages();
+});
+
+clearAllJointsBtnEl.addEventListener("click", () => {
+    selectedJointIds.clear();
+    renderJointCheckboxes();
+    renderStages();
+});
+
 stageBtns.forEach((btn) => {
     btn.addEventListener("click", async () => {
-        const rec = getSelectedRecord();
-        if (!rec || isCompleted(rec)) return;
+        const selected = getSelectedRecords();
+        if (selected.length === 0) return;
 
         const st = btn.dataset.stage;
-        if (rec.stages[st]) return;
+        const nowStr = new Date().toLocaleString("en-GB");
+        let updatedCount = 0;
 
-        rec.stages[st] = new Date().toLocaleString("en-GB");
+        for (const rec of selected) {
+            if (isCompleted(rec) || rec.stages[st]) continue;
+            rec.stages[st] = nowStr;
+            updatedCount++;
+        }
+
+        if (updatedCount === 0) return;
+
         await saveToStorage();
+        renderJointCheckboxes();
         renderStages();
+        bulkActionFeedbackEl.textContent = `تم تسجيل المرحلة (${st}) لعدد ${updatedCount} جونتة بنجاح.`;
     });
 });
 
@@ -753,6 +872,5 @@ exportExcelBtnEl.addEventListener("click", exportToAnnexureExcel);
 weldTypeEl.addEventListener("change", populateLoops);
 loopSearchEl.addEventListener("input", populateSKs);
 skNoEl.addEventListener("change", populateJoints);
-jointNoEl.addEventListener("change", renderStages);
 
 init();
